@@ -98,7 +98,7 @@ export default function RepaymentPage() {
                 headers: getHeaders()
             });
             const result = await response.json();
-            
+
             console.log("Fetch Staffs Result:", result);
 
             // Robust data extraction
@@ -115,7 +115,7 @@ export default function RepaymentPage() {
                 if (Array.isArray(result.data)) rawItems = result.data;
                 else if (result.data.data && Array.isArray(result.data.data)) rawItems = result.data.data;
             }
-            
+
             // Explicit mapping to ensure staff_id and full_name are populated
             const mappedItems: Staff[] = rawItems.map((item: any) => ({
                 id: item.id || 0,
@@ -128,12 +128,12 @@ export default function RepaymentPage() {
             const currentUser = authService.getCurrentUser();
             const storedRolesStr = localStorage.getItem("roles");
             let isFieldOfficer = false;
-            
+
             if (storedRolesStr) {
                 try {
                     const roles = JSON.parse(storedRolesStr);
                     isFieldOfficer = Array.isArray(roles) && roles.some((r: any) => r.name === 'field_officer');
-                } catch (e) {}
+                } catch (e) { }
             }
 
             if (currentUser && isFieldOfficer) {
@@ -150,7 +150,7 @@ export default function RepaymentPage() {
 
             // Filter out invalid items
             const finalStaffs = mappedItems.filter(item => item.staff_id && item.full_name);
-            
+
             setStaffs(finalStaffs);
 
         } catch (error) {
@@ -227,12 +227,12 @@ export default function RepaymentPage() {
             const currentUser = authService.getCurrentUser();
             const storedRolesStr = localStorage.getItem("roles");
             let isFieldOfficer = false;
-            
+
             if (storedRolesStr) {
                 try {
                     const roles = JSON.parse(storedRolesStr);
                     isFieldOfficer = Array.isArray(roles) && roles.some((r: any) => r.name === 'field_officer');
-                } catch (e) {}
+                } catch (e) { }
             }
 
             if (currentUser && isFieldOfficer) {
@@ -276,33 +276,6 @@ export default function RepaymentPage() {
         }
     };
 
-    // Get all loans flattened
-    const allLoans = repaymentData.flatMap(c => c.loans);
-
-    // Filter loans
-    const filteredLoans = allLoans.filter(loan =>
-        loan.customer_name.toLowerCase().includes(search.toLowerCase()) ||
-        loan.customer_nic.toLowerCase().includes(search.toLowerCase()) ||
-        loan.group_no.toLowerCase().includes(search.toLowerCase())
-    );
-
-    // Group loans by group_no
-    const groupedLoans: GroupedLoan[] = React.useMemo(() => {
-        const groups: Record<string, RepaymentLoan[]> = {};
-        filteredLoans.forEach(loan => {
-            if (!groups[loan.group_no]) {
-                groups[loan.group_no] = [];
-            }
-            groups[loan.group_no].push(loan);
-        });
-        return Object.entries(groups)
-            .sort(([a], [b]) => {
-                const numA = parseInt(a) || 0;
-                const numB = parseInt(b) || 0;
-                return numA - numB;
-            })
-            .map(([group_no, loans]) => ({ group_no, loans }));
-    }, [filteredLoans]);
 
     // Get selected staff name
     const selectedStaffName = staffs.find(s => s.staff_id === selectedStaff)?.full_name || "";
@@ -331,24 +304,20 @@ export default function RepaymentPage() {
 
     // Export CSV for Mail Merge
     const handleExportCSV = () => {
-        if (filteredLoans.length === 0) return;
-
         const headers = ["Group No", "Customer NIC", "Product Code", "Customer Name", "Loan Amount", "Balance Amount", "Rental", "Arrears", "Arrears Age"];
-        const rows = filteredLoans.map(loan => [
-            loan.group_no,
-            loan.customer_nic,
-            loan.product_code,
-            loan.customer_name,
-            loan.loan_amount,
-            loan.balance_amount,
-            loan.rental,
-            loan.arrears,
-            loan.arrears_age
-        ]);
-
         const csvContent = [
             headers.join(","),
-            ...rows.map(row => row.join(","))
+            ...repaymentData.flatMap(c => c.loans).map(loan => [
+                loan.group_no,
+                loan.customer_nic,
+                loan.product_code,
+                loan.customer_name,
+                loan.loan_amount,
+                loan.balance_amount,
+                loan.rental,
+                loan.arrears,
+                loan.arrears_age
+            ].join(","))
         ].join("\n");
 
         const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -361,16 +330,6 @@ export default function RepaymentPage() {
         link.click();
         document.body.removeChild(link);
     };
-
-    // Compute page totals
-    const pageTotals = React.useMemo(() => {
-        return {
-            loan_amount: filteredLoans.reduce((sum, l) => sum + (l.loan_amount || 0), 0),
-            balance_amount: filteredLoans.reduce((sum, l) => sum + (l.balance_amount || 0), 0),
-            rental: filteredLoans.reduce((sum, l) => sum + (l.rental || 0), 0),
-            arrears: filteredLoans.reduce((sum, l) => sum + (l.arrears || 0), 0),
-        };
-    }, [filteredLoans]);
 
     const formatNumber = (num: number) => {
         return num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -477,17 +436,17 @@ export default function RepaymentPage() {
                     </div>
 
                     <div className="flex gap-2 mt-5 lg:mt-0">
-                        <button onClick={handleExportCSV} disabled={filteredLoans.length === 0} className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-all shadow-lg shadow-emerald-500/20 font-bold text-sm disabled:opacity-50 whitespace-nowrap">
+                        <button onClick={handleExportCSV} disabled={repaymentData.length === 0} className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-all shadow-lg shadow-emerald-500/20 font-bold text-sm disabled:opacity-50 whitespace-nowrap">
                             <Download className="w-4 h-4" /> CSV
                         </button>
-                        <button onClick={handlePrint} disabled={filteredLoans.length === 0} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all shadow-lg shadow-blue-500/20 font-bold text-sm disabled:opacity-50 whitespace-nowrap">
+                        <button onClick={handlePrint} disabled={repaymentData.length === 0} className="flex items-center gap-2 px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all shadow-lg shadow-blue-500/20 font-bold text-sm disabled:opacity-50 whitespace-nowrap">
                             <Printer className="w-4 h-4" /> Print
                         </button>
                     </div>
                 </div>
             </div>
 
-            <div ref={printRef} className="print-area">
+            <div ref={printRef} className="print-area space-y-12">
                 {loading ? (
                     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-16 flex flex-col items-center justify-center gap-4">
                         <div className="relative">
@@ -496,101 +455,139 @@ export default function RepaymentPage() {
                         </div>
                         <p className="text-sm font-semibold text-gray-500 dark:text-gray-400">Loading data...</p>
                     </div>
-                ) : filteredLoans.length === 0 ? (
+                ) : repaymentData.length === 0 ? (
                     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 p-20 flex flex-col items-center justify-center gap-4">
                         <div className="p-6 bg-gray-100 dark:bg-gray-700 rounded-full"><FileText className="w-10 h-10 text-gray-400" /></div>
                         <p className="text-sm font-bold text-gray-600 dark:text-gray-300">No Records Found</p>
                     </div>
                 ) : (
                     <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
-                        <div className="document-header text-center py-4 px-6 border-b border-gray-200 dark:border-gray-700">
-                            <h2 className="text-base font-bold text-gray-900 dark:text-white uppercase tracking-wide">Attendance / Repayment</h2>
-                            <p className="text-[10px] text-gray-600 dark:text-gray-400 mt-1 font-medium">
-                                CSU Name: <span className="font-bold">{selectedCenterInfo?.center_name || "—"}</span>
-                                {" "}CSU Code: <span className="font-bold">{selectedCenterInfo?.csu_id || "—"}</span>
-                                {" "}Print User: <span className="font-bold uppercase">{selectedStaffName}</span>
-                                {" "}Print Date: <span className="font-bold">{formatDisplayDate(new Date().toISOString())}</span>
-                            </p>
-                        </div>
-
                         <div className="w-full">
-                            <table className="w-full border-collapse repayment-table text-[10px]">
-                                <thead>
-                                    <tr className="bg-gray-50 dark:bg-gray-700/40 print:bg-gray-100">
-                                        <th className="repayment-th w-[30px] min-w-[30px] relative p-0 overflow-hidden">
-                                            <div className="absolute inset-0 flex items-center justify-center">
-                                                <span className="rotate-[-90deg] uppercase text-[8px] font-black whitespace-nowrap">GROUP</span>
-                                            </div>
-                                        </th>
-                                        <th className="repayment-th text-center w-[85px] min-w-[85px]">Customer ID</th>
-                                        <th className="repayment-th text-center w-[45px] min-w-[45px]">Prod. Code</th>
-                                        <th className="repayment-th min-w-[150px]">Customer Name</th>
-                                        <th className="repayment-th p-0 w-[65px] min-w-[65px]">
-                                            <div className="text-center py-0.5 border-b border-gray-300 dark:border-gray-600 text-[8px]">Attendance</div>
-                                            <div className="flex divide-x divide-gray-300 dark:divide-gray-600 h-5">
-                                                <div className="flex-1"></div><div className="flex-1"></div><div className="flex-1"></div><div className="flex-1"></div>
-                                            </div>
-                                        </th>
-                                        <th className="repayment-th w-[75px] min-w-[75px] text-right">Loan Amt</th>
-                                        <th className="repayment-th w-[75px] min-w-[75px] text-right">Balance</th>
-                                        <th className="repayment-th w-[65px] min-w-[65px] text-right">Rental</th>
-                                        <th className="repayment-th w-[55px] min-w-[55px] text-right">Arrears</th>
-                                        <th className="repayment-th w-[55px] min-w-[55px] text-right">Arrears Age</th>
-                                        {Array.from({ length: 4 }).map((_, i) => (
-                                            <th key={i} colSpan={2} className="repayment-th w-[90px] min-w-[80px]"></th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {groupedLoans.map((group) => (
-                                        <React.Fragment key={group.group_no}>
-                                            {group.loans.map((loan, loanIdx) => (
-                                                <tr key={`${group.group_no}-${loanIdx}`} className="repayment-row hover:bg-blue-50/30 dark:hover:bg-blue-900/10 transition-colors">
-                                                    <td className="repayment-td text-center font-bold text-gray-800 dark:text-gray-200">{loan.group_no}</td>
-                                                    <td className="repayment-td font-medium text-gray-800 dark:text-gray-200">{loan.customer_nic}</td>
-                                                    <td className="repayment-td text-center font-medium text-gray-600 dark:text-gray-400">{loan.product_code}</td>
-                                                    <td className="repayment-td font-semibold text-gray-900 dark:text-white uppercase text-[10px]">{loan.customer_name}</td>
-                                                    <td className="repayment-td p-0">
-                                                        <div className="flex divide-x divide-gray-300 dark:divide-gray-600 h-full min-h-[24px]">
+                            {repaymentData.map((centerData, centerIdx) => {
+                                // Filter loans for this specific center based on search
+                                const centerLoans = centerData.loans.filter(loan =>
+                                    loan.customer_name.toLowerCase().includes(search.toLowerCase()) ||
+                                    loan.customer_nic.toLowerCase().includes(search.toLowerCase()) ||
+                                    loan.group_no.toLowerCase().includes(search.toLowerCase())
+                                );
+
+                                if (centerLoans.length === 0 && search) return null;
+
+                                // Group loans by group_no for this center
+                                const centerGroups: Record<string, RepaymentLoan[]> = {};
+                                centerLoans.forEach(loan => {
+                                    if (!centerGroups[loan.group_no]) {
+                                        centerGroups[loan.group_no] = [];
+                                    }
+                                    centerGroups[loan.group_no].push(loan);
+                                });
+
+                                const sortedGroups = Object.entries(centerGroups)
+                                    .sort(([a], [b]) => (parseInt(a) || 0) - (parseInt(b) || 0))
+                                    .map(([group_no, loans]) => ({ group_no, loans }));
+
+                                // Calculate totals for this center
+                                const centerTotals = {
+                                    loan_amount: centerLoans.reduce((sum, l) => sum + (l.loan_amount || 0), 0),
+                                    balance_amount: centerLoans.reduce((sum, l) => sum + (l.balance_amount || 0), 0),
+                                    rental: centerLoans.reduce((sum, l) => sum + (l.rental || 0), 0),
+                                    arrears: centerLoans.reduce((sum, l) => sum + (l.arrears || 0), 0),
+                                };
+
+                                return (
+                                    <div key={centerData.center_id} className="border-b border-gray-200 dark:border-gray-700 last:border-0 page-break-after-always">
+                                        {/* Combined Header - Matching Screenshot */}
+                                        <div className="document-header text-center py-8 px-6 border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
+                                            <h2 className="text-sm font-bold text-gray-900 dark:text-white mb-2">Attendance / Repayment</h2>
+                                            <p className="text-[10px] text-gray-900 dark:text-white font-bold">
+                                                CSU Name: <span className="uppercase">{centerData.center_name || "—"}</span>
+                                                {"    "}CSU Code: <span className="uppercase">{centerData.csu_id || "—"}</span>
+                                                {"    "}Print User: <span className="uppercase">{selectedStaffName}</span>
+                                                {"    "}Print Date: {formatDisplayDate(new Date().toISOString())}
+                                            </p>
+                                        </div>
+
+                                        <table className="w-full border-collapse repayment-table text-[10px]">
+                                            <thead>
+                                                <tr className="bg-gray-50 dark:bg-gray-700/40 print:bg-gray-100">
+                                                    <th className="repayment-th w-[30px] min-w-[30px] relative p-0 overflow-hidden">
+                                                        <div className="absolute inset-0 flex items-center justify-center">
+                                                            <span className="rotate-[-90deg] uppercase text-[8px] font-black whitespace-nowrap">GROUP</span>
+                                                        </div>
+                                                    </th>
+                                                    <th className="repayment-th text-center w-[85px] min-w-[85px]">Customer ID</th>
+                                                    <th className="repayment-th text-center w-[45px] min-w-[45px]">Prod. Code</th>
+                                                    <th className="repayment-th min-w-[150px]">Customer Name</th>
+                                                    <th className="repayment-th p-0 w-[65px] min-w-[65px]">
+                                                        <div className="text-center py-0.5 border-b border-gray-300 dark:border-gray-600 text-[8px]">Attendance</div>
+                                                        <div className="flex divide-x divide-gray-300 dark:border-gray-600 h-5">
                                                             <div className="flex-1"></div><div className="flex-1"></div><div className="flex-1"></div><div className="flex-1"></div>
                                                         </div>
-                                                    </td>
-                                                    <td className="repayment-td text-right font-medium text-gray-800 dark:text-gray-200">{formatNumber(loan.loan_amount)}</td>
-                                                    <td className="repayment-td text-right font-medium text-gray-800 dark:text-gray-200">{formatNumber(loan.balance_amount)}</td>
-                                                    <td className="repayment-td text-right font-medium text-gray-800 dark:text-gray-200">{formatNumber(loan.rental)}</td>
-                                                    <td className={`repayment-td text-right font-medium ${loan.arrears < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-200'}`}>{formatNumber(loan.arrears)}</td>
-                                                    <td className={`repayment-td text-right font-medium ${loan.arrears_age < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-200'}`}>{loan.arrears_age.toFixed(1)}</td>
+                                                    </th>
+                                                    <th className="repayment-th w-[75px] min-w-[75px] text-right">Loan Amt</th>
+                                                    <th className="repayment-th w-[75px] min-w-[75px] text-right">Balance</th>
+                                                    <th className="repayment-th w-[65px] min-w-[65px] text-right">Rental</th>
+                                                    <th className="repayment-th w-[55px] min-w-[55px] text-right">Arrears</th>
+                                                    <th className="repayment-th w-[55px] min-w-[55px] text-right">Arrears Age</th>
+                                                    {Array.from({ length: 4 }).map((_, i) => (
+                                                        <th key={i} colSpan={2} className="repayment-th w-[90px] min-w-[80px]"></th>
+                                                    ))}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {sortedGroups.map((group) => (
+                                                    <React.Fragment key={group.group_no}>
+                                                        {group.loans.map((loan, loanIdx) => (
+                                                            <tr key={`${group.group_no}-${loanIdx}`} className="repayment-row hover:bg-blue-50/30 dark:hover:bg-blue-900/10 transition-colors">
+                                                                <td className="repayment-td text-center font-bold text-gray-800 dark:text-gray-200">{loan.group_no}</td>
+                                                                <td className="repayment-td font-medium text-gray-800 dark:text-gray-200">{loan.customer_nic}</td>
+                                                                <td className="repayment-td text-center font-medium text-gray-600 dark:text-gray-400">{loan.product_code}</td>
+                                                                <td className="repayment-td font-semibold text-gray-900 dark:text-white uppercase text-[10px]">{loan.customer_name}</td>
+                                                                <td className="repayment-td p-0">
+                                                                    <div className="flex divide-x divide-gray-300 dark:divide-gray-600 h-full min-h-[24px]">
+                                                                        <div className="flex-1"></div><div className="flex-1"></div><div className="flex-1"></div><div className="flex-1"></div>
+                                                                    </div>
+                                                                </td>
+                                                                <td className="repayment-td text-right font-medium text-gray-800 dark:text-gray-200">{formatNumber(loan.loan_amount)}</td>
+                                                                <td className="repayment-td text-right font-medium text-gray-800 dark:text-gray-200">{formatNumber(loan.balance_amount)}</td>
+                                                                <td className="repayment-td text-right font-medium text-gray-800 dark:text-gray-200">{formatNumber(loan.rental)}</td>
+                                                                <td className={`repayment-td text-right font-medium ${loan.arrears < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-200'}`}>{formatNumber(loan.arrears)}</td>
+                                                                <td className={`repayment-td text-right font-medium ${loan.arrears_age < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-gray-800 dark:text-gray-200'}`}>{loan.arrears_age.toFixed(1)}</td>
+                                                                {Array.from({ length: 8 }).map((_, i) => (
+                                                                    <td key={i} className="repayment-td"></td>
+                                                                ))}
+                                                            </tr>
+                                                        ))}
+                                                        <tr className="repayment-row h-10">
+                                                            <td colSpan={10}></td>
+                                                            {Array.from({ length: 8 }).map((_, i) => (
+                                                                <td key={i} className="repayment-td"></td>
+                                                            ))}
+                                                        </tr>
+                                                        <tr className="h-6"><td colSpan={18} className="border-0"></td></tr>
+                                                    </React.Fragment>
+                                                ))}
+                                            </tbody>
+                                            <tfoot>
+                                                <tr className="bg-gray-50/30 dark:bg-gray-700/10 font-black">
+                                                    <td colSpan={5} className="repayment-td text-center uppercase text-[8px] tracking-[0.1em] py-2 italic text-gray-500">{centerData.center_name} Total</td>
+                                                    <td className="repayment-td text-right">{formatNumber(centerTotals.loan_amount)}</td>
+                                                    <td className="repayment-td text-right">{formatNumber(centerTotals.balance_amount)}</td>
+                                                    <td className="repayment-td text-right">{formatNumber(centerTotals.rental)}</td>
+                                                    <td className="repayment-td text-right">{formatNumber(centerTotals.arrears)}</td>
+                                                    <td className="repayment-td"></td>
                                                     {Array.from({ length: 8 }).map((_, i) => (
                                                         <td key={i} className="repayment-td"></td>
                                                     ))}
                                                 </tr>
-                                            ))}
-                                            <tr className="repayment-row h-10">
-                                                <td colSpan={10}></td>
-                                                {Array.from({ length: 8 }).map((_, i) => (
-                                                    <td key={i} className="repayment-td"></td>
-                                                ))}
-                                            </tr>
-                                            <tr className="h-6"><td colSpan={18} className="border-0"></td></tr>
-                                        </React.Fragment>
-                                    ))}
-                                </tbody>
-                                <tfoot>
-                                    <tr className="bg-gray-50 dark:bg-gray-700/30 font-black">
-                                        <td colSpan={5} className="repayment-td text-center uppercase text-[10px] tracking-[0.2em] py-3">Page Total</td>
-                                        <td className="repayment-td text-right">{formatNumber(pageTotals.loan_amount)}</td>
-                                        <td className="repayment-td text-right">{formatNumber(pageTotals.balance_amount)}</td>
-                                        <td className="repayment-td text-right">{formatNumber(pageTotals.rental)}</td>
-                                        <td className="repayment-td text-right">{formatNumber(pageTotals.arrears)}</td>
-                                        <td className="repayment-td"></td>
-                                        {Array.from({ length: 8 }).map((_, i) => (
-                                            <td key={i} className="repayment-td"></td>
-                                        ))}
-                                    </tr>
-                                </tfoot>
-                            </table>
+                                            </tfoot>
+                                        </table>
+                                    </div>
+                                );
+                            })}
                         </div>
 
+                        {/* Common Summaries and Signature */}
                         <div className="flex flex-col md:flex-row gap-6 p-6 border-t border-gray-200 dark:border-gray-700">
                             <div className="w-80">
                                 <table className="w-full border-collapse border border-gray-300 dark:border-gray-600 text-[10px] font-bold">
@@ -654,6 +651,7 @@ export default function RepaymentPage() {
                     body { background: white !important; color: black !important; padding: 0 !important; margin: 0 !important; }
                     .document-header { border-bottom: 2px solid #000 !important; }
                     .repayment-th, .repayment-td { border: 1px solid #000 !important; color: #000 !important; background: transparent !important; }
+                    .page-break-after-always { page-break-after: always; }
                 }
             `}</style>
         </div>
